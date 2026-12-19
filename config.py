@@ -35,7 +35,8 @@ class Config:
 
     NOME_ESTABELECIMENTO = os.environ.get("NOME_ESTABELECIMENTO", "HRG Clima 360")
     TIMEZONE = os.environ.get("TIMEZONE", "America/Sao_Paulo")
-    SEED_EXEMPLOS = os.environ.get("SEED_EXEMPLOS", "1") == "1"
+    # 1 = carrega o inventário oficial (database/inventario_inicial.json) quando o banco está vazio
+    SEED_INVENTARIO = os.environ.get("SEED_INVENTARIO", os.environ.get("SEED_EXEMPLOS", "1")) == "1"
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

@@ -4,19 +4,33 @@
 <div class="titulo-pagina">
   <div>
     <h1>QR Codes e etiquetas</h1>
-    <p class="sutil">Selecione os aparelhos (nenhum selecionado = todos) e escolha o formato.</p>
+    <p class="sutil">Filtre e/ou selecione os aparelhos. Sem seleção, os botões usam todos os aparelhos exibidos.</p>
   </div>
 </div>
 
+<form class="filtros" method="get">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Pesquisar ambiente, código, patrimônio…" aria-label="Pesquisar">
+  <select name="unidade" aria-label="Unidade">
+    <option value="">Todas as unidades</option>
+    {% for u in unidades %}<option value="{{ u }}" {{ 'selected' if f.unidade == u }}>{{ u }}</option>{% endfor %}
+  </select>
+  <select name="estado" aria-label="{{ rotulo_estado }}">
+    <option value="">{{ rotulo_estado }}: todos</option>
+    {% for e in estados_lista %}<option value="{{ e.codigo }}" {{ 'selected' if f.estado == e.codigo }}>{{ e.nome }}</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit">Filtrar</button>
+  {% if f.q or f.unidade or f.estado %}<a class="btn btn--fantasma" href="{{ url_for('pagina_etiquetas') }}">Limpar</a>{% endif %}
+</form>
+
 <div class="cartao barra-etiquetas" data-etiquetas
-     data-pdf="{{ url_for('etiquetas_pdf') }}" data-zip="{{ url_for('etiquetas_zip') }}"
-     data-imprimir="{{ url_for('imprimir_etiquetas') }}">
+     data-pdf="{{ url_for('etiquetas_pdf', **f) }}" data-zip="{{ url_for('etiquetas_zip', **f) }}"
+     data-imprimir="{{ url_for('imprimir_etiquetas', **f) }}">
   <label class="check"><input type="checkbox" data-marcar-todos> Marcar todos</label>
-  <span class="sutil" data-contador>Todos os {{ lista|length }} aparelhos</span>
+  <span class="sutil" data-contador data-total="{{ lista|length }}">Todos os {{ lista|length }} aparelhos exibidos</span>
   <div class="barra-etiquetas__acoes">
-    <a class="btn btn--primario" data-acao="pdf" href="{{ url_for('etiquetas_pdf') }}">Baixar PDF das etiquetas</a>
-    <a class="btn" data-acao="zip" href="{{ url_for('etiquetas_zip') }}">Baixar todos os PNG (.zip)</a>
-    <a class="btn" data-acao="imprimir" href="{{ url_for('imprimir_etiquetas') }}" target="_blank">Imprimir</a>
+    <a class="btn btn--primario" data-acao="pdf" href="{{ url_for('etiquetas_pdf', **f) }}">Baixar PDF das etiquetas</a>
+    <a class="btn" data-acao="zip" href="{{ url_for('etiquetas_zip', **f) }}">Baixar todos os PNG (.zip)</a>
+    <a class="btn" data-acao="imprimir" href="{{ url_for('imprimir_etiquetas', **f) }}" target="_blank">Imprimir</a>
   </div>
 </div>
 
@@ -34,6 +48,6 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="cartao vazio"><p>Nenhum aparelho cadastrado.</p></div>
+<div class="cartao vazio"><p>Nenhum aparelho encontrado.</p></div>
 {% endif %}
 {% endblock %}

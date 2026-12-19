@@ -4,7 +4,7 @@
 <div class="titulo-pagina">
   <div>
     <h1>Ar-condicionados</h1>
-    <p class="sutil">{{ total }} aparelho(s) cadastrado(s)</p>
+    <p class="sutil">{{ total }} aparelho(s) cadastrado(s){% if lista|length != total %} · {{ lista|length }} exibido(s){% endif %}</p>
   </div>
   <a class="btn btn--primario" href="{{ url_for('novo') }}">+ Novo aparelho</a>
 </div>
@@ -24,28 +24,34 @@
 {% endif %}
 
 <div class="resumo">
-  <a class="resumo__item {{ 'ativo' if not filtro }}" href="{{ url_for('painel', q=q) }}">
+  <a class="resumo__item {{ 'ativo' if not filtro }}" href="{{ url_for('painel', q=q, unidade=f.unidade) }}">
     <span class="resumo__num">{{ total }}</span><span>Todos</span>
   </a>
   {% for e in estados_lista %}
-  <a class="resumo__item {{ 'ativo' if filtro == e.codigo }}" style="--estado: {{ e.cor }}" href="{{ url_for('painel', q=q, estado=e.codigo) }}">
+  <a class="resumo__item {{ 'ativo' if filtro == e.codigo }}" style="--estado: {{ e.cor }}" href="{{ url_for('painel', q=q, unidade=f.unidade, estado=e.codigo) }}">
     <span class="resumo__num">{{ contagem.get(e.codigo, 0) }}</span><span>{{ e.nome }}</span>
   </a>
   {% endfor %}
-  <a class="resumo__item {{ 'ativo' if filtro == '__sem__' }}" style="--estado: #64748b" href="{{ url_for('painel', q=q, estado='__sem__') }}">
+  {% if contagem.get('__sem__', 0) or filtro == '__sem__' %}
+  <a class="resumo__item {{ 'ativo' if filtro == '__sem__' }}" style="--estado: #64748b" href="{{ url_for('painel', q=q, unidade=f.unidade, estado='__sem__') }}">
     <span class="resumo__num">{{ contagem.get('__sem__', 0) }}</span><span>Estado não definido</span>
   </a>
+  {% endif %}
 </div>
 
 <form class="filtros" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="Pesquisar por nome, código ou localização" aria-label="Pesquisar">
+  <input type="search" name="q" value="{{ q }}" placeholder="Pesquisar por ambiente, código, patrimônio, tipo, marca…" aria-label="Pesquisar">
+  <select name="unidade" aria-label="Filtrar por unidade">
+    <option value="">Todas as unidades</option>
+    {% for u in unidades %}<option value="{{ u }}" {{ 'selected' if f.unidade == u }}>{{ u }}</option>{% endfor %}
+  </select>
   <select name="estado" aria-label="Filtrar por estado">
-    <option value="">Todos os estados</option>
+    <option value="">{{ rotulo_estado }}: todos</option>
     {% for e in estados_lista %}<option value="{{ e.codigo }}" {{ 'selected' if filtro == e.codigo }}>{{ e.nome }}</option>{% endfor %}
     <option value="__sem__" {{ 'selected' if filtro == '__sem__' }}>Estado não definido</option>
   </select>
   <button class="btn" type="submit">Filtrar</button>
-  {% if q or filtro %}<a class="btn btn--fantasma" href="{{ url_for('painel') }}">Limpar</a>{% endif %}
+  {% if q or filtro or f.unidade %}<a class="btn btn--fantasma" href="{{ url_for('painel') }}">Limpar</a>{% endif %}
 </form>
 
 {% if lista %}
@@ -57,7 +63,9 @@
       <a class="item__nome" href="{{ url_for('editar', aparelho_id=a.id) }}">{{ a.nome }}</a>
       <div class="item__meta">
         <span class="etiqueta-codigo etiqueta-codigo--peq">{{ a.codigo }}</span>
-        {% if a.localizacao %}<span>📍 {{ a.localizacao }}</span>{% endif %}
+        {% if local_texto(a) %}<span>📍 {{ local_texto(a) }}</span>{% endif %}
+        {% if a.tipo %}<span>❄️ {{ a.tipo }}{% if a.capacidade %} · {{ a.capacidade }} BTU/h{% endif %}{% if a.marca %} · {{ a.marca }}{% endif %}</span>{% endif %}
+        {% if a.patrimonio %}<span>🏷️ {{ a.patrimonio }}</span>{% endif %}
         <span title="Última atualização">🕒 {{ a.atualizado_em | data_hora }}</span>
       </div>
     </div>
@@ -85,7 +93,7 @@
 </div>
 {% else %}
 <div class="cartao vazio">
-  <p>Nenhum aparelho encontrado{% if q or filtro %} com esses filtros{% endif %}.</p>
+  <p>Nenhum aparelho encontrado{% if q or filtro or f.unidade %} com esses filtros{% endif %}.</p>
   <a class="btn btn--primario" href="{{ url_for('novo') }}">Cadastrar aparelho</a>
 </div>
 {% endif %}

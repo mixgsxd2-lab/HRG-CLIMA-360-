@@ -9,9 +9,37 @@ ar-condicionado por meio de um QR Code individual colado no aparelho.
 - Etiquetas para impressão: PNG individual, ZIP com todos os PNG, PDF A4 (6 etiquetas por página com linha de corte) e impressão direta pelo navegador. O **nome do aparelho aparece em destaque acima do QR Code** e o código abaixo.
 - Backup/restauração dos dados em JSON pelo painel.
 
-> **Estados dos aparelhos:** a lista oficial de estados será definida a partir do PDF fornecido
-> pelo cliente e cadastrada **somente** em `estados.py`. Enquanto a lista estiver vazia, todos os
-> aparelhos aparecem como “Estado não definido”, e o restante do sistema funciona normalmente.
+## Inventário e estados oficiais
+
+Fonte: planilha **“Inventário de Ar-condicionado Polyclima e Vulp – Hospital Rio Grande e Maternidade”**.
+
+- **Estados** (coluna “Estado de conservação”), exatamente como no documento:
+  **Bom**, **Regular**, **Ruim** e **Pendente de avaliação**. Ficam definidos só em `estados.py`.
+- **374 aparelhos** carregados automaticamente quando o banco está vazio (`database/inventario_inicial.json`):
+
+| Aba da planilha | Códigos | Unidade no sistema | Qtd. |
+|---|---|---|---|
+| Polyclima HRG | `HRG-001` … `HRG-113` | Hospital Rio Grande | 113 |
+| Polyclima maternidade | `MAT-001` … `MAT-148` | Maternidade | 148 |
+| VULP HRG E MATERNIDADE (só Condensadora, Evaporadora e Split) | `VULP-001` … `VULP-113` | Hospital Rio Grande e Maternidade | 113 |
+
+  O número do código é o “Item” da planilha. Nome = “Ambiente instalado”. Tombamento/Etiqueta vão para
+  “Patrimônio”. Textos copiados sem alteração. O **valor de locação** aparece só no painel, nunca na página pública.
+  TVs, frigobares e micro-ondas da aba VULP não são importados.
+
+- Cada aparelho do inventário tem um **token fixo** no JSON. Se o banco for apagado (plano Free) e
+  recarregado, os QR Codes já impressos continuam abrindo o aparelho certo (o estado volta ao da planilha,
+  a menos que você restaure um backup).
+
+Para gerar o JSON de novo a partir de uma planilha atualizada (mantém os tokens dos códigos existentes):
+
+```bash
+pip install openpyxl
+```
+
+```bash
+python scripts/importar_planilha.py caminho/da/planilha.xlsx
+```
 
 ## Estrutura
 
@@ -19,7 +47,9 @@ ar-condicionado por meio de um QR Code individual colado no aparelho.
 app.py                  Rotas Flask (páginas públicas, painel, downloads, backup)
 config.py               Configurações via variáveis de ambiente
 estados.py              Lista oficial de estados (único lugar onde são definidos)
-database/__init__.py    Banco SQLite: tabelas, conexão e aparelhos de exemplo
+scripts/importar_planilha.py  Converte a planilha de inventário no JSON inicial
+database/__init__.py    Banco SQLite: tabelas, migração e carga do inventário
+database/inventario_inicial.json  Inventário oficial (374 aparelhos)
 services/qrcodes.py     Geração de QR Codes e etiquetas PNG / ZIP
 services/etiquetas.py   Geração do PDF de etiquetas (ReportLab)
 templates/              Páginas HTML (Jinja2)
@@ -70,7 +100,7 @@ O teste que lê o QR Code de volta usa `opencv-python-headless` (opcional; sem e
 1. Envie este repositório para o GitHub.
 2. No Render: **New → Blueprint**, selecione o repositório. O `render.yaml` já define tudo:
    - Build: `pip install -r requirements.txt`
-   - Start: `gunicorn app:app --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT`
+   - Start: `gunicorn app:app --workers 1 --threads 4 --timeout 180 --bind 0.0.0.0:$PORT`
    - Health check: `/health`
 3. O Render pedirá o valor de `ADMIN_PASSWORD` (senha do painel). `SECRET_KEY` é gerada automaticamente.
 4. Após o deploy, acesse `https://SEU-SERVICO.onrender.com/login`.
@@ -87,7 +117,7 @@ Sem Blueprint (Web Service manual): Runtime **Python 3**, os mesmos comandos de 
 | `DATA_DIR` | não | Pasta do banco SQLite (ex.: `/var/data` com disco persistente) |
 | `NOME_ESTABELECIMENTO` | não | Nome exibido no sistema e nas etiquetas |
 | `TIMEZONE` | não | Fuso das datas (padrão `America/Sao_Paulo`) |
-| `SEED_EXEMPLOS` | não | `1` cria 6 aparelhos de exemplo quando o banco está vazio; `0` desativa |
+| `SEED_INVENTARIO` | não | `1` (padrão) carrega o inventário oficial quando o banco está vazio; `0` desativa |
 
 **Importante:** os QR Codes contêm o endereço público. Se o endereço mudar (outro nome de serviço
 ou domínio), reimprima as etiquetas. Editar nome/código do aparelho **não** invalida o QR impresso —
@@ -116,14 +146,7 @@ O que este projeto oferece:
 Resumindo: o plano Free serve para testar e demonstrar; para guardar os estados de forma
 confiável no dia a dia, use o disco persistente (plano pago) ou faça backups frequentes.
 
-## Como cadastrar os estados oficiais
+## Alterar a lista de estados
 
-Edite apenas `estados.py`, preenchendo `ESTADOS` exatamente como no documento oficial:
-
-```python
-ESTADOS = [
-    {"codigo": "identificador", "nome": "Nome exato do PDF", "descricao": "Texto do PDF", "cor": "#RRGGBB"},
-]
-```
-
-Painel, filtros, cartões de resumo, página pública e validação passam a usar a lista automaticamente.
+Edite apenas `estados.py` (nome, cor e descrição de cada estado). Painel, filtros, cartões de resumo,
+página pública e validação passam a usar a lista automaticamente.

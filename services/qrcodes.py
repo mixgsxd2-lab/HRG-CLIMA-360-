@@ -3,6 +3,7 @@ import io
 import re
 import unicodedata
 import zipfile
+from functools import lru_cache
 from pathlib import Path
 
 import qrcode
@@ -12,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 FONTES = Path(__file__).resolve().parent.parent / "static" / "fonts"
 
 
+@lru_cache(maxsize=256)
 def _fonte(tamanho: int, negrito: bool = False) -> ImageFont.FreeTypeFont:
     arquivo = FONTES / ("DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf")
     try:
@@ -48,12 +50,13 @@ def etiqueta_png(nome: str, codigo: str, localizacao: str, url: str, estabelecim
     """Etiqueta para impressão: nome em destaque ACIMA do QR e código abaixo (~300 dpi)."""
     largura = 900
     margem = 50
-    qr = gerar_qr(url, box_size=20, border=1)
+    qr = gerar_qr(url, box_size=1, border=1)  # 1 px por módulo; ampliado sem perda abaixo
     lado_qr = largura - 2 * margem - 100
-    qr = qr.resize((lado_qr, lado_qr), Image.NEAREST)
+    qr = qr.convert("L").resize((lado_qr, lado_qr), Image.NEAREST)
 
     altura = 1240
-    img = Image.new("RGB", (largura, altura), "white")
+    # Tons de cinza: impressão idêntica, arquivo ~3x menor e geração mais rápida.
+    img = Image.new("L", (largura, altura), "white")
     d = ImageDraw.Draw(img)
 
     y = 40
@@ -94,10 +97,12 @@ def etiqueta_png(nome: str, codigo: str, localizacao: str, url: str, estabelecim
     return img
 
 
-def etiqueta_png_bytes(*args, **kwargs) -> bytes:
-    img = etiqueta_png(*args, **kwargs)
+@lru_cache(maxsize=600)
+def etiqueta_png_bytes(nome: str, codigo: str, localizacao: str, url: str, estabelecimento: str = "") -> bytes:
+    """PNG da etiqueta (com cache em memória: a mesma etiqueta não é redesenhada)."""
+    img = etiqueta_png(nome, codigo, localizacao, url, estabelecimento)
     buf = io.BytesIO()
-    img.save(buf, format="PNG", dpi=(300, 300))
+    img.save(buf, format="PNG", dpi=(300, 300), compress_level=1)  # rápido; tamanho ainda pequeno
     return buf.getvalue()
 
 
@@ -110,7 +115,7 @@ def nome_arquivo(texto: str) -> str:
 def zip_etiquetas(aparelhos, url_de, estabelecimento: str = "") -> bytes:
     """ZIP com uma etiqueta PNG por aparelho. url_de(aparelho) -> URL pública."""
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:  # PNG já é comprimido
         for a in aparelhos:
             png = etiqueta_png_bytes(a["nome"], a["codigo"], a["localizacao"], url_de(a), estabelecimento)
             zf.writestr(f"{nome_arquivo(a['codigo'])}_{nome_arquivo(a['nome'])}.png", png)

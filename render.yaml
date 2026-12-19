@@ -6,7 +6,7 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     # 1 worker evita disputa de escrita no SQLite; threads atendem acessos simultâneos.
-    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 180 --bind 0.0.0.0:$PORT
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
@@ -19,7 +19,7 @@ services:
         value: HRG Clima 360
       - key: TIMEZONE
         value: America/Sao_Paulo
-      - key: SEED_EXEMPLOS
+      - key: SEED_INVENTARIO   # carrega o inventário oficial quando o banco está vazio
         value: "1"
       # BASE_URL é opcional: sem ela, o sistema usa RENDER_EXTERNAL_URL (definida pelo Render).
       # Defina BASE_URL se usar um domínio próprio, para os QR Codes apontarem para ele.

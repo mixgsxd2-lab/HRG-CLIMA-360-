@@ -21,14 +21,20 @@ from flask import (
 
 import estados
 from config import Config
-from database import agora_iso, get_db, init_db, novo_token
+from database import COLUNAS_EXTRAS, agora_iso, get_db, init_db, novo_token
 from services import etiquetas, qrcodes
 
 app = Flask(__name__)
 app.config.from_object(Config)
 init_db(app)
 
-LIMITE_CAMPO = {"nome": 80, "codigo": 40, "localizacao": 80, "observacao": 500}
+LIMITE_CAMPO = {
+    "nome": 80, "codigo": 40, "localizacao": 80, "observacao": 500,
+    "unidade": 80, "fornecedor": 60, "pavimento": 30, "capacidade": 30, "tipo": 60,
+    "marca": 40, "patrimonio": 40, "valor_locacao": 30,
+}
+CAMPOS_EDITAVEIS = ("nome", "codigo", "localizacao", "estado", "observacao", *COLUNAS_EXTRAS)
+CAMPOS_BUSCA = ("nome", "codigo", "localizacao", "unidade", "pavimento", "tipo", "marca", "patrimonio")
 
 
 # --------------------------------------------------------------------------- utilidades
@@ -46,19 +52,63 @@ def buscar(aparelho_id: int):
     return a
 
 
+def local_texto(a) -> str:
+    """Localização completa: unidade · pavimento · localização livre."""
+    partes = [a["unidade"], f"Pavimento {a['pavimento']}" if a["pavimento"] else "", a["localizacao"]]
+    return " · ".join(p for p in partes if p)
+
+
+def para_etiqueta(a) -> dict:
+    d = dict(a)
+    d["localizacao"] = local_texto(a)
+    return d
+
+
+def filtros_da_query():
+    return {
+        "q": request.args.get("q", "").strip(),
+        "estado": request.args.get("estado", ""),
+        "unidade": request.args.get("unidade", ""),
+    }
+
+
+def consultar(filtros, ids=None):
+    """Aparelhos conforme pesquisa/filtros. Se ids for informado, retorna só esses."""
+    sql, params = "SELECT * FROM aparelhos WHERE 1=1", []
+    if ids:
+        sql += f" AND id IN ({','.join('?' * len(ids))})"
+        params += ids
+    else:
+        if filtros["q"]:
+            sql += " AND (" + " OR ".join(f"{c} LIKE ?" for c in CAMPOS_BUSCA) + ")"
+            params += [f"%{filtros['q']}%"] * len(CAMPOS_BUSCA)
+        if filtros["estado"] == "__sem__":
+            codigos = [e["codigo"] for e in estados.listar()]
+            if codigos:
+                sql += f" AND estado NOT IN ({','.join('?' * len(codigos))})"
+                params += codigos
+        elif filtros["estado"]:
+            sql += " AND estado = ?"
+            params.append(filtros["estado"])
+        if filtros["unidade"]:
+            sql += " AND unidade = ?"
+            params.append(filtros["unidade"])
+    sql += " ORDER BY codigo"
+    return get_db().execute(sql, params).fetchall()
+
+
 def ids_da_query():
     bruto = request.args.get("ids", "")
     return [int(x) for x in bruto.split(",") if x.strip().isdigit()]
 
 
-def aparelhos_por_ids(ids):
-    db = get_db()
-    if not ids:
-        return db.execute("SELECT * FROM aparelhos ORDER BY codigo").fetchall()
-    marcadores = ",".join("?" * len(ids))
-    return db.execute(
-        f"SELECT * FROM aparelhos WHERE id IN ({marcadores}) ORDER BY codigo", ids
-    ).fetchall()
+def aparelhos_para_etiquetas():
+    return [para_etiqueta(a) for a in consultar(filtros_da_query(), ids_da_query())]
+
+
+def unidades():
+    return [r[0] for r in get_db().execute(
+        "SELECT DISTINCT unidade FROM aparelhos WHERE unidade <> '' ORDER BY unidade")]
 
 
 @app.template_filter("data_hora")
@@ -78,6 +128,8 @@ def contexto_global():
         "estabelecimento": app.config["NOME_ESTABELECIMENTO"],
         "estados_lista": estados.listar(),
         "estado_de": estados.obter,
+        "rotulo_estado": estados.ROTULO,
+        "local_texto": local_texto,
         "logado": session.get("admin", False),
         "csrf_token": session.get("csrf_token", ""),
         "ano": datetime.now().year,
@@ -174,35 +226,20 @@ def logout():
 @app.route("/admin")
 @login_obrigatorio
 def painel():
-    q = request.args.get("q", "").strip()
-    filtro = request.args.get("estado", "")
-    sql = "SELECT * FROM aparelhos WHERE 1=1"
-    params: list = []
-    if q:
-        sql += " AND (nome LIKE ? OR codigo LIKE ? OR localizacao LIKE ?)"
-        params += [f"%{q}%"] * 3
-    if filtro == "__sem__":
-        codigos = [e["codigo"] for e in estados.listar()]
-        sql += f" AND estado NOT IN ({','.join('?' * len(codigos))})" if codigos else ""
-        params += codigos
-    elif filtro:
-        sql += " AND estado = ?"
-        params.append(filtro)
-    sql += " ORDER BY codigo"
-    db = get_db()
-    lista = db.execute(sql, params).fetchall()
+    filtros = filtros_da_query()
+    lista = consultar(filtros)
 
     # Contagem por estado para os cartões de resumo
     contagem = {}
-    for row in db.execute("SELECT estado, COUNT(*) n FROM aparelhos GROUP BY estado"):
+    for row in get_db().execute("SELECT estado, COUNT(*) n FROM aparelhos GROUP BY estado"):
         chave = row["estado"] if estados.valido(row["estado"]) else "__sem__"
         contagem[chave] = contagem.get(chave, 0) + row["n"]
     total = sum(contagem.values())
 
     aviso_url = not app.config["BASE_URL"] and request.host.split(":")[0] in ("localhost", "127.0.0.1")
     return render_template(
-        "admin/painel.html", lista=lista, q=q, filtro=filtro,
-        contagem=contagem, total=total, aviso_url=aviso_url,
+        "admin/painel.html", lista=lista, f=filtros, q=filtros["q"], filtro=filtros["estado"],
+        unidades=unidades(), contagem=contagem, total=total, aviso_url=aviso_url,
     )
 
 
@@ -223,18 +260,18 @@ def ler_formulario():
 @app.route("/admin/novo", methods=["GET", "POST"])
 @login_obrigatorio
 def novo():
-    dados = {"nome": "", "codigo": "", "localizacao": "", "observacao": "", "estado": ""}
+    dados = {c: "" for c in CAMPOS_EDITAVEIS}
     if request.method == "POST":
         dados, erros = ler_formulario()
         if not erros:
             db = get_db()
             ts = agora_iso()
             try:
+                campos = ("token", *CAMPOS_EDITAVEIS, "criado_em", "atualizado_em")
+                valores = (novo_token(), *(dados[c] for c in CAMPOS_EDITAVEIS), ts, ts)
                 cur = db.execute(
-                    "INSERT INTO aparelhos (token, nome, codigo, localizacao, estado, observacao,"
-                    " criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (novo_token(), dados["nome"], dados["codigo"], dados["localizacao"],
-                     dados["estado"], dados["observacao"], ts, ts),
+                    f"INSERT INTO aparelhos ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})",
+                    valores,
                 )
                 if dados["estado"]:
                     db.execute(
@@ -248,7 +285,7 @@ def novo():
                 erros.append(f"Já existe um aparelho com o código {dados['codigo']}.")
         for e in erros:
             flash(e, "erro")
-    return render_template("admin/form.html", a=None, dados=dados)
+    return render_template("admin/form.html", a=None, dados=dados, unidades=unidades())
 
 
 @app.route("/admin/<int:aparelho_id>", methods=["GET", "POST"])
@@ -264,10 +301,9 @@ def editar(aparelho_id):
             ts = agora_iso()
             try:
                 db.execute(
-                    "UPDATE aparelhos SET nome=?, codigo=?, localizacao=?, estado=?, observacao=?,"
+                    f"UPDATE aparelhos SET {', '.join(c + '=?' for c in CAMPOS_EDITAVEIS)},"
                     " atualizado_em=? WHERE id=?",
-                    (dados["nome"], dados["codigo"], dados["localizacao"], dados["estado"],
-                     dados["observacao"], ts, aparelho_id),
+                    (*(dados[c] for c in CAMPOS_EDITAVEIS), ts, aparelho_id),
                 )
                 if mudou_estado and dados["estado"]:
                     db.execute(
@@ -287,7 +323,8 @@ def editar(aparelho_id):
         "SELECT * FROM historico WHERE aparelho_id = ? ORDER BY registrado_em DESC, id DESC LIMIT 20",
         (aparelho_id,),
     ).fetchall()
-    return render_template("admin/form.html", a=a, dados=dados, historico=historico, url=url_publica(a))
+    return render_template("admin/form.html", a=a, dados=dados, historico=historico,
+                           url=url_publica(a), unidades=unidades())
 
 
 @app.post("/admin/<int:aparelho_id>/estado")
@@ -347,7 +384,7 @@ def qr_png(aparelho_id):
 @login_obrigatorio
 def etiqueta_png(aparelho_id):
     a = buscar(aparelho_id)
-    png = qrcodes.etiqueta_png_bytes(a["nome"], a["codigo"], a["localizacao"], url_publica(a),
+    png = qrcodes.etiqueta_png_bytes(a["nome"], a["codigo"], local_texto(a), url_publica(a),
                                      app.config["NOME_ESTABELECIMENTO"])
     return _download(png, f"{qrcodes.nome_arquivo(a['codigo'])}_{qrcodes.nome_arquivo(a['nome'])}.png",
                      "image/png", baixar=request.args.get("baixar") == "1")
@@ -356,21 +393,21 @@ def etiqueta_png(aparelho_id):
 @app.route("/admin/etiquetas")
 @login_obrigatorio
 def pagina_etiquetas():
-    lista = get_db().execute("SELECT * FROM aparelhos ORDER BY codigo").fetchall()
-    return render_template("admin/etiquetas.html", lista=lista)
+    filtros = filtros_da_query()
+    return render_template("admin/etiquetas.html", lista=consultar(filtros), f=filtros,
+                           unidades=unidades())
 
 
 @app.route("/admin/etiquetas/imprimir")
 @login_obrigatorio
 def imprimir_etiquetas():
-    lista = aparelhos_por_ids(ids_da_query())
-    return render_template("admin/imprimir.html", lista=lista)
+    return render_template("admin/imprimir.html", lista=aparelhos_para_etiquetas())
 
 
 @app.route("/admin/etiquetas.pdf")
 @login_obrigatorio
 def etiquetas_pdf():
-    lista = aparelhos_por_ids(ids_da_query())
+    lista = aparelhos_para_etiquetas()
     pdf = etiquetas.gerar_pdf(lista, url_publica, app.config["NOME_ESTABELECIMENTO"])
     nome = "etiquetas.pdf" if len(lista) != 1 else f"etiqueta_{qrcodes.nome_arquivo(lista[0]['codigo'])}.pdf"
     return _download(pdf, nome, "application/pdf", baixar=request.args.get("baixar", "1") == "1")
@@ -379,7 +416,7 @@ def etiquetas_pdf():
 @app.route("/admin/etiquetas.zip")
 @login_obrigatorio
 def etiquetas_zip():
-    lista = aparelhos_por_ids(ids_da_query())
+    lista = aparelhos_para_etiquetas()
     dados = qrcodes.zip_etiquetas(lista, url_publica, app.config["NOME_ESTABELECIMENTO"])
     return _download(dados, "qrcodes_ar_condicionados.zip", "application/zip")
 
@@ -409,7 +446,7 @@ def importar_backup():
         aparelhos = dados["aparelhos"]
         historico = dados.get("historico", [])
         campos_a = ("id", "token", "nome", "codigo", "localizacao", "estado", "observacao",
-                    "criado_em", "atualizado_em")
+                    *COLUNAS_EXTRAS, "criado_em", "atualizado_em")
         campos_h = ("id", "aparelho_id", "estado", "observacao", "registrado_em")
         db = get_db()
         with db:

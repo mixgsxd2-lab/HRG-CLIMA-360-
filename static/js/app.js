@@ -25,13 +25,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const contador = barra.querySelector("[data-contador]");
     const atualizar = () => {
       const ids = itens.filter((i) => i.checked).map((i) => i.value);
-      const qs = ids.length ? "?ids=" + ids.join(",") : "";
-      barra.querySelector('[data-acao="pdf"]').href = barra.dataset.pdf + qs;
-      barra.querySelector('[data-acao="zip"]').href = barra.dataset.zip + qs;
-      barra.querySelector('[data-acao="imprimir"]').href = barra.dataset.imprimir + qs;
+      // Com seleção, os ids têm prioridade sobre os filtros (o servidor ignora os filtros).
+      const com = (url) => (ids.length ? url + (url.includes("?") ? "&" : "?") + "ids=" + ids.join(",") : url);
+      barra.querySelector('[data-acao="pdf"]').href = com(barra.dataset.pdf);
+      barra.querySelector('[data-acao="zip"]').href = com(barra.dataset.zip);
+      barra.querySelector('[data-acao="imprimir"]').href = com(barra.dataset.imprimir);
       contador.textContent = ids.length
         ? `${ids.length} selecionado(s)`
-        : `Todos os ${itens.length} aparelhos`;
+        : `Todos os ${itens.length} aparelhos exibidos`;
       todos.checked = ids.length === itens.length && itens.length > 0;
     };
     itens.forEach((i) => i.addEventListener("change", atualizar));

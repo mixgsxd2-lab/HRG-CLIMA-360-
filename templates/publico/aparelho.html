@@ -7,18 +7,25 @@
   <header class="ficha__cabecalho">
     <span class="etiqueta-codigo">{{ a.codigo }}</span>
     <h1>{{ a.nome }}</h1>
-    {% if a.localizacao %}<p class="ficha__local">📍 {{ a.localizacao }}</p>{% endif %}
+    {% if local_texto(a) %}<p class="ficha__local">📍 {{ local_texto(a) }}</p>{% endif %}
   </header>
 
-  <section class="estado-destaque" aria-label="Estado atual">
-    <span class="estado-destaque__rotulo">Estado atual</span>
+  <section class="estado-destaque" aria-label="{{ rotulo_estado }}">
+    <span class="estado-destaque__rotulo">{{ rotulo_estado }}</span>
     <strong class="estado-destaque__nome">{{ estado.nome }}</strong>
     {% if estado.descricao %}<p class="estado-destaque__desc">{{ estado.descricao }}</p>{% endif %}
   </section>
 
   <dl class="ficha__dados">
     <div><dt>Código</dt><dd>{{ a.codigo }}</dd></div>
-    <div><dt>Localização</dt><dd>{{ a.localizacao or "Não informada" }}</dd></div>
+    {% if a.unidade %}<div><dt>Unidade</dt><dd>{{ a.unidade }}</dd></div>{% endif %}
+    {% if a.pavimento %}<div><dt>Pavimento</dt><dd>{{ a.pavimento }}</dd></div>{% endif %}
+    {% if a.localizacao %}<div><dt>Localização</dt><dd>{{ a.localizacao }}</dd></div>{% endif %}
+    {% if a.tipo %}<div><dt>Tipo</dt><dd>{{ a.tipo }}</dd></div>{% endif %}
+    {% if a.capacidade %}<div><dt>Capacidade</dt><dd>{{ a.capacidade }} BTU/h</dd></div>{% endif %}
+    {% if a.marca %}<div><dt>Marca</dt><dd>{{ a.marca }}</dd></div>{% endif %}
+    {% if a.patrimonio %}<div><dt>Patrimônio</dt><dd>{{ a.patrimonio }}</dd></div>{% endif %}
+    {% if a.fornecedor %}<div><dt>Fornecedor</dt><dd>{{ a.fornecedor }}</dd></div>{% endif %}
     <div><dt>Última atualização</dt><dd>{{ a.atualizado_em | data_hora }}</dd></div>
     {% if a.observacao %}<div class="largo"><dt>Observação</dt><dd>{{ a.observacao }}</dd></div>{% endif %}
   </dl>
@@ -28,7 +35,7 @@
     <form method="post" action="{{ url_for('atualizar_estado', aparelho_id=a.id) }}" class="form ficha__form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="voltar" value="{{ request.path }}">
-      <h2>Atualizar estado</h2>
+      <h2>Atualizar {{ rotulo_estado|lower }}</h2>
       <div class="opcoes-estado">
         {% for e in estados_lista %}
         <label class="opcao-estado" style="--estado: {{ e.cor }}">

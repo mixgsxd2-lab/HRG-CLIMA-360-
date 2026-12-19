@@ -92,6 +92,7 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus { outline: 3px solid var(--destaque-claro); border-color: var(--destaque); }
 input:disabled { background: #f8fafc; color: var(--sutil); }
 .maiusculo { text-transform: uppercase; }
+.form__duplo { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
 .form__acoes { display: flex; gap: .5rem; flex-wrap: wrap; }
 
 /* ===== Login ===== */
@@ -110,7 +111,7 @@ input:disabled { background: #f8fafc; color: var(--sutil); }
 
 .filtros { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .filtros input { flex: 1 1 260px; }
-.filtros select { flex: 0 1 230px; }
+.filtros select { flex: 0 1 220px; }
 
 .lista { display: grid; gap: .6rem; margin-bottom: 1.5rem; }
 .item {

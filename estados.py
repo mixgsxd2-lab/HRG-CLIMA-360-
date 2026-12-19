@@ -2,26 +2,26 @@
 LISTA OFICIAL DE ESTADOS DOS AR-CONDICIONADOS
 =============================================
 
->>> PENDENTE: aguardando o PDF oficial com a lista de estados. <<<
+Fonte: planilha "Inventário de Ar-condicionado Polyclima e Vulp - Hospital Rio Grande
+e Maternidade", coluna "Estado de conservação" (abas Polyclima HRG, Polyclima
+maternidade e VULP HRG E MATERNIDADE).
 
-Este é o ÚNICO lugar do sistema onde os estados são definidos. Quando o PDF
-for recebido, os estados serão cadastrados aqui exatamente como aparecem no
-documento (nome, descrição e demais informações), sem inventar ou alterar nada.
+Os nomes estão exatamente como no documento. O documento não traz descrição para
+os estados, então o campo "descricao" fica vazio. As cores servem apenas para
+o destaque visual na tela.
 
-Formato de cada estado:
-    {
-        "codigo": "identificador-interno-sem-espacos",  # gravado no banco
-        "nome": "Nome exatamente como no PDF",           # exibido na tela
-        "descricao": "Texto do PDF, se houver",
-        "cor": "#RRGGBB",                                # cor do destaque visual
-    }
-
-Enquanto a lista estiver vazia, o sistema funciona normalmente (cadastro,
-QR Codes, etiquetas, página pública), e todos os aparelhos aparecem como
-"Estado não definido".
+Este é o ÚNICO lugar do sistema onde os estados são definidos.
 """
 
-ESTADOS: list[dict] = []
+ESTADOS: list[dict] = [
+    {"codigo": "Bom", "nome": "Bom", "descricao": "", "cor": "#16a34a"},
+    {"codigo": "Regular", "nome": "Regular", "descricao": "", "cor": "#d97706"},
+    {"codigo": "Ruim", "nome": "Ruim", "descricao": "", "cor": "#dc2626"},
+    {"codigo": "Pendente de avaliação", "nome": "Pendente de avaliação", "descricao": "", "cor": "#4f46e5"},
+]
+
+# Rótulo usado na interface (nome da coluna no documento).
+ROTULO = "Estado de conservação"
 
 # Exibição usada quando o aparelho ainda não tem estado (ou o estado não existe mais na lista).
 SEM_ESTADO = {

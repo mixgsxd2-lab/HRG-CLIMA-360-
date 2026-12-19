@@ -12,17 +12,47 @@
 <div class="grade-form {{ 'grade-form--unica' if not a }}">
   <form method="post" class="cartao form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Nome do ar-condicionado *
-      <input name="nome" value="{{ dados.nome }}" required maxlength="80" placeholder="Ex.: SALA 01, RECEPÇÃO, DIRETORIA">
+    <label>Nome / ambiente instalado *
+      <input name="nome" value="{{ dados.nome }}" required maxlength="80" placeholder="Ambiente instalado. Ex.: LEITO 701, RECEPÇÃO">
     </label>
     <label>Código de identificação *
-      <input name="codigo" value="{{ dados.codigo }}" required maxlength="40" placeholder="Ex.: AC-007" class="maiusculo">
+      <input name="codigo" value="{{ dados.codigo }}" required maxlength="40" placeholder="Ex.: HRG-114" class="maiusculo">
       <small>Único para cada aparelho.</small>
     </label>
-    <label>Localização / setor
-      <input name="localizacao" value="{{ dados.localizacao }}" maxlength="80" placeholder="Ex.: 1º andar">
+    <div class="form__duplo">
+      <label>Unidade
+        <input name="unidade" value="{{ dados.unidade }}" maxlength="80" list="lista-unidades" placeholder="Ex.: Hospital Rio Grande">
+        <datalist id="lista-unidades">{% for u in unidades %}<option value="{{ u }}">{% endfor %}</datalist>
+      </label>
+      <label>Pavimento
+        <input name="pavimento" value="{{ dados.pavimento }}" maxlength="30" placeholder="Ex.: 7º, TÉRREO, S1">
+      </label>
+    </div>
+    <label>Localização / setor (complemento)
+      <input name="localizacao" value="{{ dados.localizacao }}" maxlength="80" placeholder="Opcional">
     </label>
-    <label>Estado atual
+    <div class="form__duplo">
+      <label>Tipo de máquina
+        <input name="tipo" value="{{ dados.tipo }}" maxlength="60" placeholder="Ex.: HI-WALL, CASSETE">
+      </label>
+      <label>Capacidade (BTU/h)
+        <input name="capacidade" value="{{ dados.capacidade }}" maxlength="30" placeholder="Ex.: 12.000">
+      </label>
+      <label>Marca
+        <input name="marca" value="{{ dados.marca }}" maxlength="40">
+      </label>
+      <label>Patrimônio (tombamento / etiqueta)
+        <input name="patrimonio" value="{{ dados.patrimonio }}" maxlength="40">
+      </label>
+      <label>Fornecedor
+        <input name="fornecedor" value="{{ dados.fornecedor }}" maxlength="60" placeholder="Ex.: Polyclima, VULP">
+      </label>
+      <label>Valor da locação
+        <input name="valor_locacao" value="{{ dados.valor_locacao }}" maxlength="30" placeholder="Ex.: R$ 150,00">
+        <small>Visível só no painel.</small>
+      </label>
+    </div>
+    <label>{{ rotulo_estado }}
       {% if estados_lista %}
       <select name="estado">
         <option value="">Estado não definido</option>
@@ -30,7 +60,7 @@
       </select>
       {% else %}
       <input type="hidden" name="estado" value="">
-      <input value="Lista de estados pendente (aguardando PDF)" disabled>
+      <input value="Lista de estados pendente" disabled>
       {% endif %}
     </label>
     <label>Observação
@@ -59,7 +89,7 @@
 
 {% if a %}
 <section class="cartao">
-  <h2>Histórico de estados</h2>
+  <h2>Histórico — {{ rotulo_estado|lower }}</h2>
   {% if historico %}
   <ul class="historico">
     {% for h in historico %}

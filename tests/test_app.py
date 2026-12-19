@@ -13,16 +13,10 @@ from contextlib import closing
 
 _tmp = tempfile.TemporaryDirectory()
 os.environ.update(DATA_DIR=_tmp.name, ADMIN_PASSWORD="senha-teste", SECRET_KEY="x",
-                  BASE_URL="https://clima.exemplo.com", SEED_EXEMPLOS="1")
+                  BASE_URL="https://clima.exemplo.com", SEED_INVENTARIO="1")
 
 import estados  # noqa: E402
 from app import app  # noqa: E402
-
-# Estados FICTÍCIOS, usados apenas nos testes. Os estados reais virão do PDF oficial.
-ESTADOS_TESTE = [
-    {"codigo": "teste-a", "nome": "Estado Teste A", "descricao": "", "cor": "#16a34a"},
-    {"codigo": "teste-b", "nome": "Estado Teste B", "descricao": "Desc B", "cor": "#dc2626"},
-]
 
 
 class Base(unittest.TestCase):
@@ -70,15 +64,30 @@ class TestSistema(Base):
         r = self.c.post("/admin/novo", data={"nome": "X", "codigo": "X"})
         self.assertEqual(r.status_code, 400)
 
-    def test_exemplos_criados(self):
+    def test_inventario_carregado(self):
+        from database import conectar
+        with closing(conectar(app.config["DATABASE_PATH"])) as conn:
+            total = conn.execute("SELECT COUNT(*) FROM aparelhos").fetchone()[0]
+            unid = dict(conn.execute("SELECT unidade, COUNT(*) FROM aparelhos GROUP BY unidade").fetchall())
+        # Contagem no inventário original (outros testes alteram estados no banco)
+        from collections import Counter
+        from database import INVENTARIO_INICIAL
+        por = dict(Counter(a["estado"] for a in json.loads(INVENTARIO_INICIAL.read_text("utf-8"))))
+        # Totais conferidos com os quadros de resumo da planilha
+        self.assertEqual(total, 374)
+        self.assertEqual(por, {"Bom": 81, "Regular": 188, "Ruim": 98, "Pendente de avaliação": 7})
+        self.assertEqual(unid, {"Hospital Rio Grande": 113, "Maternidade": 148,
+                                "Hospital Rio Grande e Maternidade": 113})
+        # Todo estado do banco existe na lista oficial
+        self.assertTrue(all(estados.valido(e) for e in por))
         self.login()
         html = self.c.get("/admin").get_data(as_text=True)
-        for nome in ("AR-CONDICIONADO 001", "SALA 02", "RECEPÇÃO", "DIRETORIA"):
+        for nome in ("LEITO 701", "HOTELARIA", "Admissão e Alta"):
             self.assertIn(nome, html)
 
     def test_cadastro_edicao_exclusao(self):
         t = self.login()
-        r = self.criar(t, "SALA TESTE", "tst-01")
+        r = self.criar(t, "SALA TESTE", "tst-01", unidade="Maternidade", tipo="HI-WALL")
         self.assertEqual(r.status_code, 302)
         a = self.token_de("TST-01")  # código salvo em maiúsculas
         self.assertIsNotNone(a)
@@ -98,35 +107,39 @@ class TestSistema(Base):
         self.assertEqual(self.c.get(f"/a/{a['token']}").status_code, 404)
 
     def test_pagina_publica_sem_login(self):
-        a = self.token_de("AC-005")
+        a = self.token_de("MAT-001")
         r = self.c.get(f"/a/{a['token']}")
         html = r.get_data(as_text=True)
         self.assertEqual(r.status_code, 200)
-        self.assertIn("RECEPÇÃO", html)
-        self.assertIn("AC-005", html)
-        self.assertIn("Estado não definido", html)  # lista de estados ainda pendente
-        self.assertIn("Última atualização", html)
-        self.assertNotIn("DIRETORIA", html)  # só o aparelho do QR
+        for t in ("HOTELARIA", "MAT-001", "Maternidade", "4783", "HI-WALL", "9.000 BTU/h", "ELGIN",
+                  "Estado de conservação", "Regular", "Apresenta corrozão moderada", "Última atualização"):
+            self.assertIn(t, html)
+        self.assertNotIn("R$", html)  # valor de locação não aparece na página pública
+        self.assertNotIn("LEITO 701", html)  # só o aparelho do QR
         self.assertEqual(self.c.get("/a/token-inexistente").status_code, 404)
 
     def test_pesquisa(self):
         self.login()
-        html = self.c.get("/admin?q=diretoria").get_data(as_text=True)
-        self.assertIn("DIRETORIA", html)
-        self.assertNotIn("RECEPÇÃO", html.split('class="lista"')[1].split("Backup")[0])
+        lista = self.c.get("/admin?q=4783").get_data(as_text=True).split('class="lista"')[1].split("Backup")[0]
+        self.assertIn("MAT-001", lista)  # pesquisa por patrimônio
+        self.assertNotIn("HRG-001", lista)
+        lista = self.c.get("/admin?unidade=Maternidade&estado=Ruim").get_data(as_text=True)
+        lista = lista.split('class="lista"')[1].split("Backup")[0]
+        self.assertEqual(lista.count('class="item"'), 6)
 
     def test_downloads(self):
         self.login()
-        a = self.token_de("AC-001")
+        a = self.token_de("HRG-001")
         r = self.c.get(f"/admin/{a['id']}/etiqueta.png?baixar=1")
         self.assertEqual(r.mimetype, "image/png")
         self.assertIn("attachment", r.headers["Content-Disposition"])
-        r = self.c.get("/admin/etiquetas.pdf")
+        r = self.c.get("/admin/etiquetas.pdf?unidade=Maternidade")
         self.assertEqual(r.mimetype, "application/pdf")
         self.assertTrue(r.data.startswith(b"%PDF"))
-        r = self.c.get("/admin/etiquetas.zip")
+        self.assertIn(b"/Count 25", r.data)  # 148 etiquetas / 6 por página = 25 páginas
+        r = self.c.get("/admin/etiquetas.zip?estado=Pendente+de+avalia%C3%A7%C3%A3o")
         nomes = zipfile.ZipFile(io.BytesIO(r.data)).namelist()
-        self.assertGreaterEqual(len(nomes), 6)
+        self.assertEqual(len(nomes), 7)
         self.assertEqual(self.c.get(f"/admin/etiquetas/imprimir?ids={a['id']}").status_code, 200)
 
     def test_qr_aponta_para_aparelho_correto(self):
@@ -137,7 +150,7 @@ class TestSistema(Base):
             self.skipTest("opencv não instalado")
         self.login()
         det = cv2.QRCodeDetector()
-        for codigo in ("AC-001", "AC-006"):
+        for codigo in ("HRG-001", "VULP-113"):
             a = self.token_de(codigo)
             for rota in (f"/admin/{a['id']}/qr.png", f"/admin/{a['id']}/etiqueta.png"):
                 png = self.c.get(rota).data
@@ -159,42 +172,38 @@ class TestSistema(Base):
 
 
 class TestEstados(Base):
-    """Verifica o fluxo de estados com uma lista fictícia (só para teste)."""
+    """Fluxo de atualização com os estados oficiais."""
 
-    def setUp(self):
-        super().setUp()
-        self._orig = estados.ESTADOS[:]
-        estados.ESTADOS[:] = ESTADOS_TESTE
-
-    def tearDown(self):
-        estados.ESTADOS[:] = self._orig
+    def test_lista_oficial(self):
+        self.assertEqual([e["nome"] for e in estados.listar()],
+                         ["Bom", "Regular", "Ruim", "Pendente de avaliação"])
 
     def test_atualizar_estado_persiste(self):
         t = self.login()
-        a = self.token_de("AC-002")
+        a = self.token_de("HRG-002")  # Ruim na planilha
         r = self.c.post(f"/admin/{a['id']}/estado",
-                        data={"estado": "teste-b", "observacao": "obs 1", "csrf_token": t})
+                        data={"estado": "Bom", "observacao": "Aparelho revisado", "csrf_token": t})
         self.assertEqual(r.status_code, 302)
         # persistido no banco (nova conexão)
         from database import conectar
         with closing(conectar(app.config["DATABASE_PATH"])) as conn:
             row = conn.execute("SELECT estado FROM aparelhos WHERE id=?", (a["id"],)).fetchone()
             hist = conn.execute("SELECT COUNT(*) FROM historico WHERE aparelho_id=?", (a["id"],)).fetchone()[0]
-        self.assertEqual(row["estado"], "teste-b")
+        self.assertEqual(row["estado"], "Bom")
         self.assertGreaterEqual(hist, 1)
         # aparece na página pública, com a cor do estado
         html = self.c.get(f"/a/{a['token']}").get_data(as_text=True)
-        self.assertIn("Estado Teste B", html)
-        self.assertIn("Desc B", html)
-        self.assertIn("#dc2626", html)
+        self.assertIn('style="--estado: #16a34a"', html)
+        self.assertIn("Aparelho revisado", html)
         # filtro pelo estado
-        lista = self.c.get("/admin?estado=teste-b").get_data(as_text=True).split('class="lista"')[1]
-        self.assertIn("AR-CONDICIONADO 002", lista)
-        self.assertNotIn("DIRETORIA", lista)
+        lista = self.c.get("/admin?estado=Bom&q=HRG-002").get_data(as_text=True).split('class="lista"')[1]
+        self.assertIn("HRG-002", lista)
+        lista = self.c.get("/admin?estado=Ruim&q=HRG-002").get_data(as_text=True)
+        self.assertIn("Nenhum aparelho encontrado", lista)
 
     def test_estado_invalido_recusado(self):
         t = self.login()
-        a = self.token_de("AC-003")
+        a = self.token_de("HRG-003")
         r = self.c.post(f"/admin/{a['id']}/estado", data={"estado": "inventado", "csrf_token": t},
                         follow_redirects=True)
         self.assertIn("Selecione um estado válido", r.get_data(as_text=True))
