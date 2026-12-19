@@ -15,6 +15,8 @@ services:
         generateValue: true
       - key: ADMIN_PASSWORD
         sync: false          # o Render pede a senha na criação
+      - key: DATABASE_URL
+        sync: false          # endereço do PostgreSQL gratuito (Neon). Ver README.
       - key: NOME_ESTABELECIMENTO
         value: HRG Clima 360
       - key: TIMEZONE
@@ -24,13 +26,6 @@ services:
       # BASE_URL é opcional: sem ela, o sistema usa RENDER_EXTERNAL_URL (definida pelo Render).
       # Defina BASE_URL se usar um domínio próprio, para os QR Codes apontarem para ele.
 
-    # ---- Persistência real do banco (requer plano pago, ex.: Starter) ----
-    # O plano Free NÃO aceita disco persistente. Ao mudar para um plano pago,
-    # troque "plan: free" por "plan: starter" e descomente:
-    # disk:
-    #   name: dados
-    #   mountPath: /var/data
-    #   sizeGB: 1
-    # e adicione em envVars:
-    #   - key: DATA_DIR
-    #     value: /var/data
+    # Banco: com DATABASE_URL (PostgreSQL externo, ex.: Neon gratuito) os dados ficam
+    # salvos mesmo quando o Render Free reinicia/hiberna. Sem ela, o sistema usa SQLite
+    # local, que o plano Free APAGA a cada reinício.

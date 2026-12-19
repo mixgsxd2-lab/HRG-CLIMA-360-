@@ -1,6 +1,10 @@
 """
-Testes automáticos.  Executar:  python -m unittest discover -s tests -v
-(O teste que lê o QR Code usa opencv-python-headless, se instalado; caso contrário é pulado.)
+Testes automáticos.
+
+    python -m unittest discover -s tests -v                      # SQLite
+    TEST_DATABASE_URL=postgresql://... python -m unittest ...    # PostgreSQL (APAGA as tabelas do banco informado!)
+
+O teste que lê o QR Code usa opencv-python-headless, se instalado; caso contrário é pulado.
 """
 import io
 import json
@@ -9,14 +13,28 @@ import re
 import tempfile
 import unittest
 import zipfile
-from contextlib import closing
 
 _tmp = tempfile.TemporaryDirectory()
 os.environ.update(DATA_DIR=_tmp.name, ADMIN_PASSWORD="senha-teste", SECRET_KEY="x",
                   BASE_URL="https://clima.exemplo.com", SEED_INVENTARIO="1")
 
+if os.environ.get("TEST_DATABASE_URL"):
+    import psycopg
+
+    os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as _c:
+        _c.execute("DROP TABLE IF EXISTS historico, aparelhos")
+else:
+    os.environ.pop("DATABASE_URL", None)
+
 import estados  # noqa: E402
 from app import app  # noqa: E402
+from database import get_db  # noqa: E402
+
+
+def consulta(sql, params=()):
+    with app.app_context():
+        return get_db().execute(sql, params).fetchall()
 
 
 class Base(unittest.TestCase):
@@ -41,9 +59,8 @@ class Base(unittest.TestCase):
         return self.c.post("/admin/novo", data=dados)
 
     def token_de(self, codigo):
-        from database import conectar
-        with closing(conectar(app.config["DATABASE_PATH"])) as conn:
-            return conn.execute("SELECT id, token FROM aparelhos WHERE codigo=?", (codigo,)).fetchone()
+        linhas = consulta("SELECT id, token FROM aparelhos WHERE codigo=?", (codigo,))
+        return linhas[0] if linhas else None
 
 
 class TestSistema(Base):
@@ -65,10 +82,9 @@ class TestSistema(Base):
         self.assertEqual(r.status_code, 400)
 
     def test_inventario_carregado(self):
-        from database import conectar
-        with closing(conectar(app.config["DATABASE_PATH"])) as conn:
-            total = conn.execute("SELECT COUNT(*) FROM aparelhos").fetchone()[0]
-            unid = dict(conn.execute("SELECT unidade, COUNT(*) FROM aparelhos GROUP BY unidade").fetchall())
+        total = consulta("SELECT COUNT(*) AS n FROM aparelhos")[0]["n"]
+        unid = {r["unidade"]: r["n"] for r in
+                consulta("SELECT unidade, COUNT(*) AS n FROM aparelhos GROUP BY unidade")}
         # Contagem no inventário original (outros testes alteram estados no banco)
         from collections import Counter
         from database import INVENTARIO_INICIAL
@@ -169,6 +185,12 @@ class TestSistema(Base):
         r = self.c.post("/admin/backup", data={"arquivo": arq, "csrf_token": t},
                         content_type="multipart/form-data", follow_redirects=True)
         self.assertIn(f"{n} aparelho(s)", r.get_data(as_text=True))
+        # depois de restaurar, novos cadastros continuam funcionando (contador de ids ajustado)
+        r = self.criar(t, "APÓS BACKUP", "POS-BKP-1")
+        self.assertEqual(r.status_code, 302)
+        novo = self.token_de("POS-BKP-1")
+        self.assertIsNotNone(novo)
+        self.c.post(f"/admin/{novo['id']}/excluir", data={"csrf_token": t})
 
 
 class TestEstados(Base):
@@ -185,10 +207,8 @@ class TestEstados(Base):
                         data={"estado": "Bom", "observacao": "Aparelho revisado", "csrf_token": t})
         self.assertEqual(r.status_code, 302)
         # persistido no banco (nova conexão)
-        from database import conectar
-        with closing(conectar(app.config["DATABASE_PATH"])) as conn:
-            row = conn.execute("SELECT estado FROM aparelhos WHERE id=?", (a["id"],)).fetchone()
-            hist = conn.execute("SELECT COUNT(*) FROM historico WHERE aparelho_id=?", (a["id"],)).fetchone()[0]
+        row = consulta("SELECT estado FROM aparelhos WHERE id=?", (a["id"],))[0]
+        hist = consulta("SELECT COUNT(*) AS n FROM historico WHERE aparelho_id=?", (a["id"],))[0]["n"]
         self.assertEqual(row["estado"], "Bom")
         self.assertGreaterEqual(hist, 1)
         # aparece na página pública, com a cor do estado

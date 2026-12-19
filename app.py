@@ -8,7 +8,6 @@ import hmac
 import io
 import json
 import secrets
-import sqlite3
 import time
 from datetime import datetime
 from functools import wraps
@@ -21,7 +20,7 @@ from flask import (
 
 import estados
 from config import Config
-from database import COLUNAS_EXTRAS, agora_iso, get_db, init_db, novo_token
+from database import COLUNAS_EXTRAS, ErroIntegridade, agora_iso, get_db, init_db, novo_token
 from services import etiquetas, qrcodes
 
 app = Flask(__name__)
@@ -107,7 +106,7 @@ def aparelhos_para_etiquetas():
 
 
 def unidades():
-    return [r[0] for r in get_db().execute(
+    return [r["unidade"] for r in get_db().execute(
         "SELECT DISTINCT unidade FROM aparelhos WHERE unidade <> '' ORDER BY unidade")]
 
 
@@ -231,7 +230,7 @@ def painel():
 
     # Contagem por estado para os cartões de resumo
     contagem = {}
-    for row in get_db().execute("SELECT estado, COUNT(*) n FROM aparelhos GROUP BY estado"):
+    for row in get_db().execute("SELECT estado, COUNT(*) AS n FROM aparelhos GROUP BY estado"):
         chave = row["estado"] if estados.valido(row["estado"]) else "__sem__"
         contagem[chave] = contagem.get(chave, 0) + row["n"]
     total = sum(contagem.values())
@@ -269,19 +268,21 @@ def novo():
             try:
                 campos = ("token", *CAMPOS_EDITAVEIS, "criado_em", "atualizado_em")
                 valores = (novo_token(), *(dados[c] for c in CAMPOS_EDITAVEIS), ts, ts)
-                cur = db.execute(
-                    f"INSERT INTO aparelhos ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})",
+                novo_id = db.execute(
+                    f"INSERT INTO aparelhos ({','.join(campos)}) VALUES ({','.join('?' * len(campos))})"
+                    " RETURNING id",
                     valores,
-                )
+                ).fetchone()["id"]
                 if dados["estado"]:
                     db.execute(
                         "INSERT INTO historico (aparelho_id, estado, observacao, registrado_em)"
-                        " VALUES (?, ?, ?, ?)", (cur.lastrowid, dados["estado"], "Cadastro", ts),
+                        " VALUES (?, ?, ?, ?)", (novo_id, dados["estado"], "Cadastro", ts),
                     )
                 db.commit()
                 flash(f"{dados['nome']} cadastrado. O QR Code já está disponível.", "ok")
-                return redirect(url_for("editar", aparelho_id=cur.lastrowid))
-            except sqlite3.IntegrityError:
+                return redirect(url_for("editar", aparelho_id=novo_id))
+            except ErroIntegridade:
+                db.rollback()
                 erros.append(f"Já existe um aparelho com o código {dados['codigo']}.")
         for e in erros:
             flash(e, "erro")
@@ -313,7 +314,8 @@ def editar(aparelho_id):
                 db.commit()
                 flash("Alterações salvas.", "ok")
                 return redirect(url_for("editar", aparelho_id=aparelho_id))
-            except sqlite3.IntegrityError:
+            except ErroIntegridade:
+                db.rollback()
                 erros.append(f"Já existe um aparelho com o código {dados['codigo']}.")
         for e in erros:
             flash(e, "erro")
@@ -449,7 +451,7 @@ def importar_backup():
                     *COLUNAS_EXTRAS, "criado_em", "atualizado_em")
         campos_h = ("id", "aparelho_id", "estado", "observacao", "registrado_em")
         db = get_db()
-        with db:
+        with db.transacao():
             db.execute("DELETE FROM historico")
             db.execute("DELETE FROM aparelhos")
             db.executemany(
@@ -460,6 +462,7 @@ def importar_backup():
                 f"INSERT INTO historico ({','.join(campos_h)}) VALUES ({','.join('?' * len(campos_h))})",
                 [tuple(h.get(c, "") for c in campos_h) for h in historico],
             )
+            db.ajustar_sequencias()
         flash(f"Backup restaurado: {len(aparelhos)} aparelho(s). Os QR Codes impressos continuam válidos.", "ok")
     except Exception as exc:  # noqa: BLE001 — qualquer arquivo inválido
         flash(f"Não foi possível restaurar o backup: {exc}", "erro")

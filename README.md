@@ -1,6 +1,6 @@
 # HRG Clima 360 — Controle de ar-condicionados por QR Code
 
-Sistema web (Python + Flask + SQLite) para identificar e consultar o estado de cada
+Sistema web (Python + Flask + PostgreSQL ou SQLite) para identificar e consultar o estado de cada
 ar-condicionado por meio de um QR Code individual colado no aparelho.
 
 - Cada aparelho tem nome, código único, localização, estado atual, observação e data da última atualização.
@@ -48,7 +48,7 @@ app.py                  Rotas Flask (páginas públicas, painel, downloads, back
 config.py               Configurações via variáveis de ambiente
 estados.py              Lista oficial de estados (único lugar onde são definidos)
 scripts/importar_planilha.py  Converte a planilha de inventário no JSON inicial
-database/__init__.py    Banco SQLite: tabelas, migração e carga do inventário
+database/__init__.py    Banco (PostgreSQL ou SQLite): tabelas, migração e carga do inventário
 database/inventario_inicial.json  Inventário oficial (374 aparelhos)
 services/qrcodes.py     Geração de QR Codes e etiquetas PNG / ZIP
 services/etiquetas.py   Geração do PDF de etiquetas (ReportLab)
@@ -93,6 +93,7 @@ Acesse http://localhost:5000 e entre com a senha de `ADMIN_PASSWORD`
 python -m unittest discover -s tests -v
 ```
 
+Para rodar os mesmos testes no PostgreSQL, defina `TEST_DATABASE_URL` (as tabelas desse banco são apagadas).
 O teste que lê o QR Code de volta usa `opencv-python-headless` (opcional; sem ele, esse teste é pulado).
 
 ## Publicar no Render (plano Free)
@@ -102,7 +103,8 @@ O teste que lê o QR Code de volta usa `opencv-python-headless` (opcional; sem e
    - Build: `pip install -r requirements.txt`
    - Start: `gunicorn app:app --workers 1 --threads 4 --timeout 180 --bind 0.0.0.0:$PORT`
    - Health check: `/health`
-3. O Render pedirá o valor de `ADMIN_PASSWORD` (senha do painel). `SECRET_KEY` é gerada automaticamente.
+3. O Render pedirá `ADMIN_PASSWORD` (senha do painel) e `DATABASE_URL` (endereço do banco no Neon — veja
+   “Banco de dados” abaixo). `SECRET_KEY` é gerada automaticamente.
 4. Após o deploy, acesse `https://SEU-SERVICO.onrender.com/login`.
 
 Sem Blueprint (Web Service manual): Runtime **Python 3**, os mesmos comandos de build e start acima e as variáveis abaixo.
@@ -114,7 +116,8 @@ Sem Blueprint (Web Service manual): Runtime **Python 3**, os mesmos comandos de 
 | `ADMIN_PASSWORD` | sim | Senha do painel administrativo |
 | `SECRET_KEY` | sim | Chave das sessões (longa e aleatória) |
 | `BASE_URL` | não | Endereço público usado nos QR Codes. Sem ela, usa `RENDER_EXTERNAL_URL` (definida pelo Render). Use se tiver domínio próprio. |
-| `DATA_DIR` | não | Pasta do banco SQLite (ex.: `/var/data` com disco persistente) |
+| `DATABASE_URL` | **sim no Render** | Endereço do PostgreSQL (Neon). Sem ela, usa SQLite local |
+| `DATA_DIR` | não | Pasta do banco SQLite (só sem `DATABASE_URL`) |
 | `NOME_ESTABELECIMENTO` | não | Nome exibido no sistema e nas etiquetas |
 | `TIMEZONE` | não | Fuso das datas (padrão `America/Sao_Paulo`) |
 | `SEED_INVENTARIO` | não | `1` (padrão) carrega o inventário oficial quando o banco está vazio; `0` desativa |
@@ -123,28 +126,34 @@ Sem Blueprint (Web Service manual): Runtime **Python 3**, os mesmos comandos de 
 ou domínio), reimprima as etiquetas. Editar nome/código do aparelho **não** invalida o QR impresso —
 ele usa um identificador interno fixo.
 
-## Persistência do banco no Render — leia antes de usar em produção
+## Banco de dados
 
-O plano **Free** do Render tem estas limitações (conforme a documentação do Render):
+| Onde roda | Banco | Precisa configurar? |
+|---|---|---|
+| No computador (teste local) | SQLite (arquivo `database/aparelhos.db`) | Não |
+| No Render Free | **PostgreSQL gratuito no Neon** | Sim: variável `DATABASE_URL` |
 
-- **Sistema de arquivos efêmero:** arquivos gravados no servidor (incluindo o SQLite) são perdidos
-  quando o serviço é reiniciado, publicado novamente ou “acorda” depois de hibernar.
-- **Sem disco persistente:** discos persistentes só existem em planos pagos.
-- **Hibernação:** após ~15 minutos sem acessos o serviço hiberna; o próximo acesso demora
-  cerca de 1 minuto para abrir.
+**Por que PostgreSQL no Render Free:** no plano gratuito o Render apaga os arquivos do servidor quando
+ele reinicia, hiberna (após ~15 min sem acesso) ou recebe uma versão nova. Um banco SQLite seria perdido.
+Com `DATABASE_URL` os dados ficam no Neon, fora do Render, e não se perdem.
 
-O que este projeto oferece:
+### Criar o banco gratuito no Neon
 
-1. **Backup e restauração pelo painel** (Aparelhos → “Backup dos dados”): baixe o `.json` após
-   alterações e restaure se os dados forem perdidos. Os QR Codes impressos continuam funcionando
-   após a restauração, porque o identificador de cada aparelho é preservado.
-2. **Disco persistente (recomendado para uso real):** mude o serviço para um plano pago
-   (ex.: Starter), adicione um disco montado em `/var/data` e defina `DATA_DIR=/var/data`.
-   O trecho já está comentado no `render.yaml`. Nada no código precisa mudar.
-3. Evite depender de arquivos temporários: o banco fica sempre em `DATA_DIR`.
+1. Acesse neon.tech e entre com a conta do GitHub (ou Google).
+2. Crie um projeto (nome: `hrg-clima-360`, região: São Paulo / `aws-sa-east-1`, se disponível).
+3. Em **Connect**, copie a *connection string* (começa com `postgresql://` e termina com `sslmode=require`).
+4. No Render, em **Environment**, cole em `DATABASE_URL` e salve. O serviço reinicia sozinho.
 
-Resumindo: o plano Free serve para testar e demonstrar; para guardar os estados de forma
-confiável no dia a dia, use o disco persistente (plano pago) ou faça backups frequentes.
+Na primeira inicialização o sistema cria as tabelas e carrega os 374 aparelhos do inventário.
+Nas seguintes, usa os dados já salvos.
+
+O plano gratuito do Neon “dorme” após alguns minutos sem uso; o primeiro acesso depois disso pode
+levar alguns segundos a mais. O sistema reconecta sozinho.
+
+### Backup
+
+O painel continua com **Backup dos dados** (baixar/restaurar `.json`). O mesmo arquivo serve para
+SQLite e PostgreSQL, então também é a forma de levar dados de um banco para o outro.
 
 ## Alterar a lista de estados
 

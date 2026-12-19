@@ -29,7 +29,10 @@ class Config:
     # Endereço público usado nos QR Codes. O Render define RENDER_EXTERNAL_URL sozinho.
     BASE_URL = (os.environ.get("BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
 
-    # Pasta do banco. Em produção com disco persistente, aponte para o mount (ex.: /var/data).
+    # Banco PostgreSQL (ex.: Neon gratuito). Se vazio, usa SQLite em DATA_DIR.
+    DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+
+    # Pasta do banco SQLite. Em produção com disco persistente, aponte para o mount (ex.: /var/data).
     DATA_DIR = Path(os.environ.get("DATA_DIR") or (BASE_DIR / "database"))
     DATABASE_PATH = DATA_DIR / "aparelhos.db"
 
