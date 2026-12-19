@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block titulo %}{{ a.nome }} · {{ estado.nome }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main_class %}conteudo conteudo--estreito{% endblock %}
+{% block conteudo %}
+<article class="ficha" style="--estado: {{ estado.cor }}">
+  <header class="ficha__cabecalho">
+    <span class="etiqueta-codigo">{{ a.codigo }}</span>
+    <h1>{{ a.nome }}</h1>
+    {% if a.localizacao %}<p class="ficha__local">📍 {{ a.localizacao }}</p>{% endif %}
+  </header>
+
+  <section class="estado-destaque" aria-label="Estado atual">
+    <span class="estado-destaque__rotulo">Estado atual</span>
+    <strong class="estado-destaque__nome">{{ estado.nome }}</strong>
+    {% if estado.descricao %}<p class="estado-destaque__desc">{{ estado.descricao }}</p>{% endif %}
+  </section>
+
+  <dl class="ficha__dados">
+    <div><dt>Código</dt><dd>{{ a.codigo }}</dd></div>
+    <div><dt>Localização</dt><dd>{{ a.localizacao or "Não informada" }}</dd></div>
+    <div><dt>Última atualização</dt><dd>{{ a.atualizado_em | data_hora }}</dd></div>
+    {% if a.observacao %}<div class="largo"><dt>Observação</dt><dd>{{ a.observacao }}</dd></div>{% endif %}
+  </dl>
+
+  {% if logado %}
+    {% if estados_lista %}
+    <form method="post" action="{{ url_for('atualizar_estado', aparelho_id=a.id) }}" class="form ficha__form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="voltar" value="{{ request.path }}">
+      <h2>Atualizar estado</h2>
+      <div class="opcoes-estado">
+        {% for e in estados_lista %}
+        <label class="opcao-estado" style="--estado: {{ e.cor }}">
+          <input type="radio" name="estado" value="{{ e.codigo }}" {{ 'checked' if e.codigo == a.estado }} required>
+          <span>{{ e.nome }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <label>Observação (opcional)
+        <textarea name="observacao" rows="2" maxlength="500"></textarea>
+      </label>
+      <button class="btn btn--primario btn--largo" type="submit">Salvar estado</button>
+    </form>
+    {% endif %}
+    <a class="btn btn--largo" href="{{ url_for('editar', aparelho_id=a.id) }}">Abrir no painel</a>
+  {% else %}
+    <a class="link-discreto" href="{{ url_for('login', proximo=request.path) }}">Área administrativa</a>
+  {% endif %}
+</article>
+{% endblock %}

@@ -1,0 +1,36 @@
+# Blueprint do Render: Dashboard > New > Blueprint > selecione este repositório.
+services:
+  - type: web
+    name: hrg-clima-360
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # 1 worker evita disputa de escrita no SQLite; threads atendem acessos simultâneos.
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false          # o Render pede a senha na criação
+      - key: NOME_ESTABELECIMENTO
+        value: HRG Clima 360
+      - key: TIMEZONE
+        value: America/Sao_Paulo
+      - key: SEED_EXEMPLOS
+        value: "1"
+      # BASE_URL é opcional: sem ela, o sistema usa RENDER_EXTERNAL_URL (definida pelo Render).
+      # Defina BASE_URL se usar um domínio próprio, para os QR Codes apontarem para ele.
+
+    # ---- Persistência real do banco (requer plano pago, ex.: Starter) ----
+    # O plano Free NÃO aceita disco persistente. Ao mudar para um plano pago,
+    # troque "plan: free" por "plan: starter" e descomente:
+    # disk:
+    #   name: dados
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # e adicione em envVars:
+    #   - key: DATA_DIR
+    #     value: /var/data

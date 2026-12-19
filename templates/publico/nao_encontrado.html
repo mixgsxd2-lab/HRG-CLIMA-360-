@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}Não encontrado · {{ estabelecimento }}{% endblock %}
+{% block conteudo %}
+<div class="cartao vazio">
+  <h1>Aparelho não encontrado</h1>
+  <p>Este QR Code ou endereço não corresponde a nenhum ar-condicionado cadastrado. Ele pode ter sido excluído do sistema.</p>
+  <a class="btn" href="{{ url_for('inicio') }}">Ir para o início</a>
+</div>
+{% endblock %}

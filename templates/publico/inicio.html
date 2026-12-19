@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cartao vazio">
+  <img src="{{ url_for('static', filename='img/icone.svg') }}" alt="" width="64" height="64">
+  <h1>Controle de ar-condicionados</h1>
+  <p>Para consultar um aparelho, aponte a câmera do celular para o QR Code da etiqueta colada nele.</p>
+  <a class="btn btn--primario" href="{{ url_for('login') }}">Acessar painel administrativo</a>
+</div>
+{% endblock %}

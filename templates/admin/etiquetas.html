@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titulo %}QR Codes e etiquetas · {{ estabelecimento }}{% endblock %}
+{% block conteudo %}
+<div class="titulo-pagina">
+  <div>
+    <h1>QR Codes e etiquetas</h1>
+    <p class="sutil">Selecione os aparelhos (nenhum selecionado = todos) e escolha o formato.</p>
+  </div>
+</div>
+
+<div class="cartao barra-etiquetas" data-etiquetas
+     data-pdf="{{ url_for('etiquetas_pdf') }}" data-zip="{{ url_for('etiquetas_zip') }}"
+     data-imprimir="{{ url_for('imprimir_etiquetas') }}">
+  <label class="check"><input type="checkbox" data-marcar-todos> Marcar todos</label>
+  <span class="sutil" data-contador>Todos os {{ lista|length }} aparelhos</span>
+  <div class="barra-etiquetas__acoes">
+    <a class="btn btn--primario" data-acao="pdf" href="{{ url_for('etiquetas_pdf') }}">Baixar PDF das etiquetas</a>
+    <a class="btn" data-acao="zip" href="{{ url_for('etiquetas_zip') }}">Baixar todos os PNG (.zip)</a>
+    <a class="btn" data-acao="imprimir" href="{{ url_for('imprimir_etiquetas') }}" target="_blank">Imprimir</a>
+  </div>
+</div>
+
+{% if lista %}
+<div class="grade-etiquetas">
+  {% for a in lista %}
+  <label class="cartao etq">
+    <input type="checkbox" value="{{ a.id }}" data-item>
+    <img src="{{ url_for('etiqueta_png', aparelho_id=a.id) }}" alt="Etiqueta de {{ a.nome }}" loading="lazy">
+    <span class="etq__acoes">
+      <a class="btn btn--peq" href="{{ url_for('etiqueta_png', aparelho_id=a.id, baixar=1) }}">PNG</a>
+      <a class="btn btn--peq" href="{{ url_for('etiquetas_pdf', ids=a.id) }}">PDF</a>
+    </span>
+  </label>
+  {% endfor %}
+</div>
+{% else %}
+<div class="cartao vazio"><p>Nenhum aparelho cadastrado.</p></div>
+{% endif %}
+{% endblock %}

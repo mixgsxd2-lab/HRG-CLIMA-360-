@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block titulo %}{{ a.nome if a else 'Novo aparelho' }} · {{ estabelecimento }}{% endblock %}
+{% block conteudo %}
+<div class="titulo-pagina">
+  <div>
+    <a class="voltar" href="{{ url_for('painel') }}">← Aparelhos</a>
+    <h1>{{ a.nome if a else 'Novo ar-condicionado' }}</h1>
+    {% if a %}<p class="sutil">Última atualização: {{ a.atualizado_em | data_hora }}</p>{% endif %}
+  </div>
+</div>
+
+<div class="grade-form {{ 'grade-form--unica' if not a }}">
+  <form method="post" class="cartao form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Nome do ar-condicionado *
+      <input name="nome" value="{{ dados.nome }}" required maxlength="80" placeholder="Ex.: SALA 01, RECEPÇÃO, DIRETORIA">
+    </label>
+    <label>Código de identificação *
+      <input name="codigo" value="{{ dados.codigo }}" required maxlength="40" placeholder="Ex.: AC-007" class="maiusculo">
+      <small>Único para cada aparelho.</small>
+    </label>
+    <label>Localização / setor
+      <input name="localizacao" value="{{ dados.localizacao }}" maxlength="80" placeholder="Ex.: 1º andar">
+    </label>
+    <label>Estado atual
+      {% if estados_lista %}
+      <select name="estado">
+        <option value="">Estado não definido</option>
+        {% for e in estados_lista %}<option value="{{ e.codigo }}" {{ 'selected' if e.codigo == dados.estado }}>{{ e.nome }}</option>{% endfor %}
+      </select>
+      {% else %}
+      <input type="hidden" name="estado" value="">
+      <input value="Lista de estados pendente (aguardando PDF)" disabled>
+      {% endif %}
+    </label>
+    <label>Observação
+      <textarea name="observacao" rows="3" maxlength="500">{{ dados.observacao }}</textarea>
+    </label>
+    <div class="form__acoes">
+      <button class="btn btn--primario" type="submit">{{ 'Salvar alterações' if a else 'Cadastrar e gerar QR Code' }}</button>
+      <a class="btn btn--fantasma" href="{{ url_for('painel') }}">Cancelar</a>
+    </div>
+  </form>
+
+  {% if a %}
+  <aside class="cartao qr-painel">
+    <h2>QR Code</h2>
+    <img class="qr-painel__img" src="{{ url_for('etiqueta_png', aparelho_id=a.id) }}" alt="Etiqueta com QR Code de {{ a.nome }}">
+    <p class="sutil quebra">Abre: <a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></p>
+    <div class="qr-painel__acoes">
+      <a class="btn" href="{{ url_for('etiqueta_png', aparelho_id=a.id, baixar=1) }}">Etiqueta PNG</a>
+      <a class="btn" href="{{ url_for('qr_png', aparelho_id=a.id, baixar=1) }}">Só o QR (PNG)</a>
+      <a class="btn" href="{{ url_for('etiquetas_pdf', ids=a.id) }}">Etiqueta PDF</a>
+      <a class="btn" href="{{ url_for('imprimir_etiquetas', ids=a.id) }}" target="_blank">Imprimir</a>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+
+{% if a %}
+<section class="cartao">
+  <h2>Histórico de estados</h2>
+  {% if historico %}
+  <ul class="historico">
+    {% for h in historico %}
+    {% set e = estado_de(h.estado) %}
+    <li style="--estado: {{ e.cor }}">
+      <span class="selo">{{ e.nome if e.codigo else h.estado }}</span>
+      <span class="sutil">{{ h.registrado_em | data_hora }}</span>
+      {% if h.observacao %}<span>{{ h.observacao }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="sutil">Nenhuma mudança de estado registrada.</p>
+  {% endif %}
+</section>
+
+<form method="post" action="{{ url_for('excluir', aparelho_id=a.id) }}" class="zona-perigo"
+      data-confirm="Excluir {{ a.nome }} ({{ a.codigo }})? O QR Code impresso deixará de funcionar.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button class="btn btn--perigo" type="submit">Excluir aparelho</button>
+</form>
+{% endif %}
+{% endblock %}

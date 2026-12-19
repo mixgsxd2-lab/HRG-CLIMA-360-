@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>{% block titulo %}{{ estabelecimento }}{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/icone.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  {% block topo %}
+  <header class="topo">
+    <div class="topo__inner">
+      <a class="marca" href="{{ url_for('inicio') }}">
+        <img src="{{ url_for('static', filename='img/icone.svg') }}" alt="" width="28" height="28">
+        <span>{{ estabelecimento }}</span>
+      </a>
+      {% if logado %}
+      <button class="menu-btn" type="button" aria-label="Abrir menu" data-menu-toggle>☰</button>
+      <nav class="nav" data-menu>
+        <a href="{{ url_for('painel') }}" class="{{ 'ativo' if request.endpoint == 'painel' }}">Aparelhos</a>
+        <a href="{{ url_for('novo') }}" class="{{ 'ativo' if request.endpoint == 'novo' }}">Novo aparelho</a>
+        <a href="{{ url_for('pagina_etiquetas') }}" class="{{ 'ativo' if request.endpoint == 'pagina_etiquetas' }}">QR Codes e etiquetas</a>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="link">Sair</button>
+        </form>
+      </nav>
+      {% endif %}
+    </div>
+  </header>
+  {% endblock %}
+
+  <main class="{% block main_class %}conteudo{% endblock %}">
+    {% with mensagens = get_flashed_messages(with_categories=true) %}
+      {% if mensagens %}
+      <div class="avisos">
+        {% for cat, msg in mensagens %}
+        <div class="aviso aviso--{{ cat }}" role="status">{{ msg }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
+    {% block conteudo %}{% endblock %}
+  </main>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>

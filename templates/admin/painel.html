@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block titulo %}Aparelhos · {{ estabelecimento }}{% endblock %}
+{% block conteudo %}
+<div class="titulo-pagina">
+  <div>
+    <h1>Ar-condicionados</h1>
+    <p class="sutil">{{ total }} aparelho(s) cadastrado(s)</p>
+  </div>
+  <a class="btn btn--primario" href="{{ url_for('novo') }}">+ Novo aparelho</a>
+</div>
+
+{% if aviso_url %}
+<div class="aviso aviso--alerta">
+  Você está acessando por <strong>{{ request.host }}</strong>. QR Codes gerados agora apontarão para este endereço,
+  que não abre em outros celulares. Em produção, defina a variável <code>BASE_URL</code> (no Render é automático).
+</div>
+{% endif %}
+
+{% if not estados_lista %}
+<div class="aviso aviso--alerta">
+  <strong>Lista de estados pendente.</strong> Os estados oficiais serão cadastrados a partir do PDF fornecido.
+  Até lá, todos os aparelhos aparecem como “Estado não definido”.
+</div>
+{% endif %}
+
+<div class="resumo">
+  <a class="resumo__item {{ 'ativo' if not filtro }}" href="{{ url_for('painel', q=q) }}">
+    <span class="resumo__num">{{ total }}</span><span>Todos</span>
+  </a>
+  {% for e in estados_lista %}
+  <a class="resumo__item {{ 'ativo' if filtro == e.codigo }}" style="--estado: {{ e.cor }}" href="{{ url_for('painel', q=q, estado=e.codigo) }}">
+    <span class="resumo__num">{{ contagem.get(e.codigo, 0) }}</span><span>{{ e.nome }}</span>
+  </a>
+  {% endfor %}
+  <a class="resumo__item {{ 'ativo' if filtro == '__sem__' }}" style="--estado: #64748b" href="{{ url_for('painel', q=q, estado='__sem__') }}">
+    <span class="resumo__num">{{ contagem.get('__sem__', 0) }}</span><span>Estado não definido</span>
+  </a>
+</div>
+
+<form class="filtros" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Pesquisar por nome, código ou localização" aria-label="Pesquisar">
+  <select name="estado" aria-label="Filtrar por estado">
+    <option value="">Todos os estados</option>
+    {% for e in estados_lista %}<option value="{{ e.codigo }}" {{ 'selected' if filtro == e.codigo }}>{{ e.nome }}</option>{% endfor %}
+    <option value="__sem__" {{ 'selected' if filtro == '__sem__' }}>Estado não definido</option>
+  </select>
+  <button class="btn" type="submit">Filtrar</button>
+  {% if q or filtro %}<a class="btn btn--fantasma" href="{{ url_for('painel') }}">Limpar</a>{% endif %}
+</form>
+
+{% if lista %}
+<div class="lista">
+  {% for a in lista %}
+  {% set e = estado_de(a.estado) %}
+  <div class="item" style="--estado: {{ e.cor }}">
+    <div class="item__info">
+      <a class="item__nome" href="{{ url_for('editar', aparelho_id=a.id) }}">{{ a.nome }}</a>
+      <div class="item__meta">
+        <span class="etiqueta-codigo etiqueta-codigo--peq">{{ a.codigo }}</span>
+        {% if a.localizacao %}<span>📍 {{ a.localizacao }}</span>{% endif %}
+        <span title="Última atualização">🕒 {{ a.atualizado_em | data_hora }}</span>
+      </div>
+    </div>
+    <div class="item__estado">
+      <span class="selo">{{ e.nome }}</span>
+      {% if estados_lista %}
+      <form method="post" action="{{ url_for('atualizar_estado', aparelho_id=a.id) }}" class="troca-estado">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="voltar" value="{{ request.full_path }}">
+        <select name="estado" aria-label="Novo estado de {{ a.nome }}" data-auto-submit>
+          <option value="" disabled {{ 'selected' if a.estado not in estados_lista|map(attribute='codigo') }}>Alterar estado…</option>
+          {% for op in estados_lista %}<option value="{{ op.codigo }}" {{ 'selected' if op.codigo == a.estado }}>{{ op.nome }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn btn--peq" type="submit">OK</button></noscript>
+      </form>
+      {% endif %}
+    </div>
+    <div class="item__acoes">
+      <a class="btn btn--peq" href="{{ url_for('aparelho_publico', token=a.token) }}" target="_blank" rel="noopener">Ver página</a>
+      <a class="btn btn--peq" href="{{ url_for('etiqueta_png', aparelho_id=a.id, baixar=1) }}">QR PNG</a>
+      <a class="btn btn--peq" href="{{ url_for('editar', aparelho_id=a.id) }}">Editar</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="cartao vazio">
+  <p>Nenhum aparelho encontrado{% if q or filtro %} com esses filtros{% endif %}.</p>
+  <a class="btn btn--primario" href="{{ url_for('novo') }}">Cadastrar aparelho</a>
+</div>
+{% endif %}
+
+<details class="cartao backup">
+  <summary>Backup dos dados</summary>
+  <p class="sutil">No plano gratuito do Render o banco pode ser apagado ao reiniciar ou publicar uma nova versão.
+    Baixe um backup após alterações importantes e restaure-o se necessário. Os QR Codes impressos continuam válidos após a restauração.</p>
+  <div class="backup__acoes">
+    <a class="btn" href="{{ url_for('exportar_backup') }}">Baixar backup (.json)</a>
+    <form method="post" action="{{ url_for('importar_backup') }}" enctype="multipart/form-data" class="backup__form"
+          data-confirm="Restaurar o backup substitui TODOS os dados atuais. Continuar?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="file" name="arquivo" accept=".json,application/json" required>
+      <button class="btn" type="submit">Restaurar backup</button>
+    </form>
+  </div>
+</details>
+{% endblock %}

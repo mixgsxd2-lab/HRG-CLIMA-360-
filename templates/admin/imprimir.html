@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Imprimir etiquetas · {{ estabelecimento }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="pagina-impressao">
+  <div class="barra-impressao">
+    <strong>{{ lista|length }} etiqueta(s)</strong>
+    <button class="btn btn--primario" onclick="window.print()">Imprimir</button>
+    <button class="btn" onclick="window.close()">Fechar</button>
+  </div>
+  <div class="folha">
+    {% for a in lista %}
+    <figure class="etq-impressao">
+      <img src="{{ url_for('etiqueta_png', aparelho_id=a.id) }}" alt="Etiqueta {{ a.nome }}">
+    </figure>
+    {% endfor %}
+  </div>
+  <script>
+    // Abre a janela de impressão quando todas as imagens carregarem.
+    window.addEventListener("load", () => setTimeout(() => window.print(), 300));
+  </script>
+</body>
+</html>
