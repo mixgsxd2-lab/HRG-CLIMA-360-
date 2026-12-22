@@ -11,6 +11,22 @@ from qrcode.constants import ERROR_CORRECT_M
 from PIL import Image, ImageDraw, ImageFont
 
 FONTES = Path(__file__).resolve().parent.parent / "static" / "fonts"
+LOGO_ETIQUETA = Path(__file__).resolve().parent.parent / "static" / "img" / "logo-horizontal-escura.png"
+
+# Cores da identidade visual (azul-marinho da marca Hospital Rio Grande)
+COR_MARCA = "#17375e"
+COR_TEXTO_2 = "#3b5470"
+COR_SUTIL = "#5b6b80"
+
+
+@lru_cache(maxsize=4)
+def _logo(largura: int) -> Image.Image | None:
+    """Logo horizontal em azul-marinho (boa leitura na impressão), redimensionada."""
+    try:
+        logo = Image.open(LOGO_ETIQUETA).convert("RGBA")
+    except OSError:
+        return None
+    return logo.resize((largura, round(logo.height * largura / logo.width)), Image.LANCZOS)
 
 
 @lru_cache(maxsize=256)
@@ -52,22 +68,25 @@ def etiqueta_png(nome: str, codigo: str, localizacao: str, url: str, estabelecim
     margem = 50
     qr = gerar_qr(url, box_size=1, border=1)  # 1 px por módulo; ampliado sem perda abaixo
     lado_qr = largura - 2 * margem - 100
-    qr = qr.convert("L").resize((lado_qr, lado_qr), Image.NEAREST)
+    qr = qr.resize((lado_qr, lado_qr), Image.NEAREST)
 
     altura = 1240
-    # Tons de cinza: impressão idêntica, arquivo ~3x menor e geração mais rápida.
-    img = Image.new("L", (largura, altura), "white")
+    img = Image.new("RGB", (largura, altura), "white")
     d = ImageDraw.Draw(img)
 
-    y = 40
-    if estabelecimento:
+    y = 44
+    logo = _logo(560)
+    if logo is not None:
+        img.paste(logo, ((largura - logo.width) // 2, y), logo)
+        y += logo.height + 30
+    elif estabelecimento:
         f = _ajustar_texto(d, estabelecimento.upper(), largura - 2 * margem, 30, negrito=False, minimo=16)
-        d.text((largura / 2, y), estabelecimento.upper(), font=f, fill="#475569", anchor="ma")
+        d.text((largura / 2, y), estabelecimento.upper(), font=f, fill=COR_TEXTO_2, anchor="ma")
         y += 50
 
     # Nome em destaque
     f_nome = _ajustar_texto(d, nome, largura - 2 * margem, 76)
-    d.text((largura / 2, y), nome, font=f_nome, fill="#0f172a", anchor="ma")
+    d.text((largura / 2, y), nome, font=f_nome, fill=COR_MARCA, anchor="ma")
     y += f_nome.size + 30
 
     x_qr = (largura - lado_qr) // 2
@@ -77,22 +96,22 @@ def etiqueta_png(nome: str, codigo: str, localizacao: str, url: str, estabelecim
     # Faixa com código
     f_cod = _ajustar_texto(d, codigo, largura - 2 * margem - 40, 56)
     faixa_alt = f_cod.size + 36
-    d.rounded_rectangle([margem, y, largura - margem, y + faixa_alt], radius=20, fill="#0f172a")
+    d.rounded_rectangle([margem, y, largura - margem, y + faixa_alt], radius=20, fill=COR_MARCA)
     d.text((largura / 2, y + faixa_alt / 2), codigo, font=f_cod, fill="white", anchor="mm")
     y += faixa_alt + 18
 
     if localizacao:
         f_loc = _ajustar_texto(d, localizacao, largura - 2 * margem, 36, negrito=False, minimo=16)
-        d.text((largura / 2, y), localizacao, font=f_loc, fill="#334155", anchor="ma")
+        d.text((largura / 2, y), localizacao, font=f_loc, fill=COR_TEXTO_2, anchor="ma")
         y += f_loc.size + 14
 
     f_rod = _fonte(24)
-    d.text((largura / 2, y + 4), "Aponte a câmera do celular para consultar", font=f_rod, fill="#64748b", anchor="ma")
+    d.text((largura / 2, y + 4), "Aponte a câmera do celular para consultar", font=f_rod, fill=COR_SUTIL, anchor="ma")
     y += 50
 
     img = img.crop((0, 0, largura, min(y + 20, altura)))
     ImageDraw.Draw(img).rounded_rectangle(
-        [8, 8, largura - 9, img.height - 9], radius=36, outline="#0f172a", width=6
+        [8, 8, largura - 9, img.height - 9], radius=36, outline=COR_MARCA, width=6
     )
     return img
 

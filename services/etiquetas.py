@@ -8,9 +8,20 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from services.qrcodes import FONTES, gerar_qr
+from services.qrcodes import FONTES, LOGO_ETIQUETA, gerar_qr
 
 _FONTES_REGISTRADAS = False
+MARCA = (0.090, 0.216, 0.369)  # #17375e, azul-marinho da marca
+TEXTO_2 = (0.231, 0.329, 0.439)
+SUTIL = (0.357, 0.420, 0.502)
+_LOGO = None
+
+
+def _logo():
+    global _LOGO
+    if _LOGO is None and LOGO_ETIQUETA.exists():
+        _LOGO = ImageReader(str(LOGO_ETIQUETA))
+    return _LOGO
 
 
 def _registrar_fontes():
@@ -74,21 +85,28 @@ def _desenhar_etiqueta(c, a, url, estabelecimento, x, y, larg, alt):
     c.setDash(3, 3)
     c.rect(x, y, larg, alt)
     c.restoreState()
-    c.setStrokeColorRGB(0.06, 0.09, 0.16)
+    c.setStrokeColorRGB(*MARCA)
     c.setLineWidth(1.5)
     c.roundRect(x + 2 * mm, y + 2 * mm, larg - 4 * mm, alt - 4 * mm, 4 * mm)
 
     topo = y + alt - pad - 2 * mm
     cx = x + larg / 2
 
-    if estabelecimento:
-        c.setFillColorRGB(0.28, 0.33, 0.41)
+    logo = _logo()
+    if logo is not None:
+        lw, lh = logo.getSize()
+        larg_logo = min(util * 0.62, 52 * mm)
+        alt_logo = larg_logo * lh / lw
+        c.drawImage(logo, cx - larg_logo / 2, topo - alt_logo, larg_logo, alt_logo, mask="auto")
+        topo -= alt_logo + 2.5 * mm
+    elif estabelecimento:
+        c.setFillColorRGB(*TEXTO_2)
         _texto_ajustado(c, estabelecimento.upper(), "DejaVu", 7.5, util)
         c.drawCentredString(cx, topo - 6, estabelecimento.upper())
         topo -= 11
 
     # Nome em destaque (acima do QR)
-    c.setFillColorRGB(0.06, 0.09, 0.16)
+    c.setFillColorRGB(*MARCA)
     tam = _texto_ajustado(c, a["nome"], "DejaVu-Bold", 17, util)
     c.drawCentredString(cx, topo - tam, a["nome"])
     topo -= tam + 3 * mm
@@ -109,12 +127,12 @@ def _desenhar_etiqueta(c, a, url, estabelecimento, x, y, larg, alt):
     c.drawCentredString(cx, topo - faixa_h / 2 - tam * 0.35, a["codigo"])
     topo -= faixa_h + 1.5 * mm
 
-    c.setFillColorRGB(0.2, 0.25, 0.33)
+    c.setFillColorRGB(*TEXTO_2)
     if a["localizacao"]:
         tam = _texto_ajustado(c, a["localizacao"], "DejaVu", 9, util)
         c.drawCentredString(cx, topo - tam, a["localizacao"])
         topo -= tam + 1.5 * mm
 
-    c.setFillColorRGB(0.39, 0.45, 0.55)
+    c.setFillColorRGB(*SUTIL)
     c.setFont("DejaVu", 6.5)
     c.drawCentredString(cx, topo - 6.5, "Aponte a câmera do celular para consultar")
